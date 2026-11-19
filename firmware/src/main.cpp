@@ -20,7 +20,6 @@ SemaphoreHandle_t xDataMutex;
 // Task prototypes
 void vPIDControlTask(void *pvParameters);
 void vCommunicationsTask(void *pvParameters);
-void read_serial_data(int data[ETH_DATA_SIZE]);
 
 void setup() {
     Serial.begin(115200);
@@ -111,12 +110,22 @@ void vPIDControlTask(void *pvParameters) {
 }
 
 void vCommunicationsTask(void *pvParameters) {
-    while (1) {
-        read_serial_data(ethernet_data);
+    int motor_data[MOTOR_COMMAND_DATA_SIZE] = {0};
+    bool motor_data_received = false;
 
-        if (receive_ethernet_data(ethernet_data)) {
-            // Process received data
+    while (1) {
+        if (receive_ethernet_data(
+                ethernet_data, motor_data, &motor_data_received)) {
+            if (motor_data_received) {
+                set_motor_commands(
+                    motor_data[0], motor_data[1], motor_data[2],
+                    motor_data[3], motor_data[4], motor_data[5],
+                    motor_data[6]);
+            }
         }
+
+        process_motor_serial();
+        update_motors();
 
         if (xSemaphoreTake(xDataMutex, portMAX_DELAY) == pdTRUE) {
             for (int i = 0; i < NUM_THRUSTERS; i++) {
@@ -138,17 +147,5 @@ void vCommunicationsTask(void *pvParameters) {
         Serial.println();
 
         vTaskDelay(pdMS_TO_TICKS(10));
-    }
-}
-
-void read_serial_data(int data[ETH_DATA_SIZE]) {
-    if (Serial.available()) {
-        for (int i = 0; i < ETH_DATA_SIZE; i++) {
-            data[i] = Serial.parseInt();
-        }
-
-        while (Serial.available()) {
-            Serial.read();
-        }
     }
 }

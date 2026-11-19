@@ -205,3 +205,13 @@ def get_data():
     grip = int(but_5) - int(but_7)   # R1 = +1, R2 = -1 -> motor B (gripper)
 
     return [a, b, c, d, e, f, g, h, roll, grip]
+
+
+def get_motor_buttons():
+    pygame.event.pump()
+    return (
+        bool(j.get_button(4)),
+        bool(j.get_button(6)),
+        bool(j.get_button(5)),
+        bool(j.get_button(7)),
+    )

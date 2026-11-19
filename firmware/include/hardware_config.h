@@ -26,16 +26,14 @@
 
 #define SERVO_PIN              16
 
-// --- L298N MOTOR DRIVER ---
-#define MOTOR_A_IN1             5
-#define MOTOR_A_IN2             12
-#define MOTOR_A_EN              17
-#define MOTOR_B_IN1             15
-#define MOTOR_B_IN2             0
-#define MOTOR_B_EN              2
-#define MOTOR_PWM_FREQ          5000
+// --- BTS7960 MOTOR DRIVERS ---
+#define MOTOR_A_RPWM            15
+#define MOTOR_A_LPWM            2
+#define MOTOR_B_RPWM            17
+#define MOTOR_B_LPWM            5
+#define MOTOR_PWM_FREQ          20000
 #define MOTOR_PWM_RESOLUTION    8
-#define MOTOR_PWM_DUTY          80
+#define MOTOR_COMMAND_TIMEOUT   300
 
 // --- ADC CHANNELS ---
 #define ADS1115_PRESSURE_CH 0 // Connected to A0 on the ADS module

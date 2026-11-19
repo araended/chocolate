@@ -1,5 +1,48 @@
 #include "ethernet_handler.h"
 
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace {
+
+bool parse_packet(char *buffer, long values[15], size_t *value_count) {
+  char *cursor = buffer;
+  *value_count = 0;
+
+  while (true) {
+    if (*value_count >= 15) {
+      return false;
+    }
+
+    char *separator = strchr(cursor, ',');
+    if (separator != NULL) {
+      *separator = '\0';
+    }
+
+    char *end = NULL;
+    const long value = strtol(cursor, &end, 10);
+    if (end == cursor) {
+      return false;
+    }
+
+    while (isspace(static_cast<unsigned char>(*end))) {
+      ++end;
+    }
+    if (*end != '\0') {
+      return false;
+    }
+
+    values[(*value_count)++] = value;
+    if (separator == NULL) {
+      return true;
+    }
+    cursor = separator + 1;
+  }
+}
+
+}  // namespace
+
 // --- Network Configuration ---
 // Note: ETH.h requires a Gateway and Subnet when setting a static IP
 IPAddress static_ip(192, 168, 42, 177); 
@@ -70,39 +113,62 @@ bool send_ethernet_data(String data_to_be_sent) {
   }
 }
 
-bool receive_ethernet_data(int ethernet_data[ETH_DATA_SIZE]) { 
-  // 1. Check if any UDP packet has arrived
+bool receive_ethernet_data(
+    int ethernet_data[DATA_LENGTH],
+    int motor_data[MOTOR_COMMAND_DATA_SIZE],
+    bool *motor_data_received) {
+  *motor_data_received = false;
   int packetSize = Udp.parsePacket();
-  
+
   if (packetSize > 0) {
-    // 2. Create a character buffer to hold the incoming data
-    char packetBuffer[256]; 
-    
-    // 3. Read the packet data into the buffer
-    int len = Udp.read(packetBuffer, 255);
-    if (len > 0) {
-      packetBuffer[len] = '\0'; // Null-terminate
+    char packetBuffer[256];
+    if (packetSize >= static_cast<int>(sizeof(packetBuffer))) {
+      while (Udp.available()) {
+        Udp.read();
+      }
+      Serial.println("UDP control packet too large; packet ignored.");
+      return false;
     }
 
-    // 4. Parse the comma-separated string
-    int index = 0;
-    char* token = strtok(packetBuffer, ","); 
-    
-    while (token != NULL && index < ETH_DATA_SIZE) {
-      ethernet_data[index] = atoi(token); 
-      index++;
-      token = strtok(NULL, ","); 
+    const int length = Udp.read(packetBuffer, sizeof(packetBuffer) - 1);
+    if (length <= 0) {
+      return false;
     }
-    
-    for(int i = 0; i < ETH_DATA_SIZE; i++){
-          Serial.print("ethernet_data_received : ");
-          Serial.print(ethernet_data[i]);
-          Serial.print(" ");
+
+    packetBuffer[length] = '\0';
+    long values[15];
+    size_t value_count = 0;
+    if (!parse_packet(packetBuffer, values, &value_count) ||
+        (value_count != DATA_LENGTH && value_count != 10 &&
+         value_count != DATA_LENGTH + MOTOR_COMMAND_DATA_SIZE)) {
+      Serial.println("Invalid UDP control packet; expected 8, 10, or 15 integers.");
+      return false;
+    }
+
+    for (size_t index = 0; index < DATA_LENGTH; ++index) {
+      ethernet_data[index] = static_cast<int>(values[index]);
+    }
+
+    if (value_count >= 10) {
+      motor_data[0] = static_cast<int>(values[8]);
+      motor_data[1] = static_cast<int>(values[9]);
+      motor_data[2] = 80;
+      motor_data[3] = 80;
+      motor_data[4] = 110;
+      motor_data[5] = 110;
+      motor_data[6] = 150;
+
+      if (value_count == DATA_LENGTH + MOTOR_COMMAND_DATA_SIZE) {
+        for (size_t index = 2; index < MOTOR_COMMAND_DATA_SIZE; ++index) {
+          motor_data[index] =
+              static_cast<int>(values[DATA_LENGTH + index]);
         }
-        Serial.println();
+      }
+      *motor_data_received = true;
+    }
 
-    return true; // Packet successfully received and parsed
+    return true;
   }
-  
-  return false; // No packet available to read during this loop cycle
+
+  return false;
 }
